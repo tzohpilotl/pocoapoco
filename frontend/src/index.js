@@ -2,6 +2,11 @@ import m from "mithril";
 import Session from "./models/session";
 import TrackedProjects from "./models/trackedProjects";
 import ProjectStatuses from "./models/projectStatuses";
+import { moveItem } from "./lib/reorder";
+
+// A project's set of available statuses is capped at 5 (see DESIGN.org,
+// "Configurable status sets per project").
+const MAX_STATUSES = 5;
 
 // Google's branded "G" mark — same asset tempo-app uses on its login button,
 // so the sign-in affordance reads identically across the suite.
@@ -28,7 +33,7 @@ const LoginView = {
       m("main", { class: "loginCard" }, [
         m("div", { class: "loginLogo" }, [
           m("span", { class: "loginLogoMark" }, "◈"),
-          m("span", { class: "loginLogoText" }, "Job Tracker"),
+          m("span", { class: "loginLogoText" }, "pocoapoco"),
         ]),
         m("p", { class: "loginTagline" }, [
           "Track every application.",
@@ -45,30 +50,60 @@ const LoginView = {
   },
 };
 
-// Create-project form (name, description, status) — a closure component so
-// each open/close cycle starts with fresh local field state. POSTs via
-// TrackedProjects.create(), which reloads the list on success, then calls
-// ondone() to collapse the form.
+// Create-project form (name, description, available statuses) — a closure
+// component so each open/close cycle starts with fresh local field state. The
+// status field is a single drag-to-reorder list over the catalog: each row has
+// a checkbox (is this status available to the project?) and its position in the
+// list is the pipeline order. The selected ids are sent in that order, so the
+// pills (and the project's initial current status, the first) follow it. POSTs
+// via TrackedProjects.create(), which reloads the list, then calls ondone().
 function NewProjectForm() {
   let name = "";
   let description = "";
-  let projectStatusId = "";
+  // Ids of the statuses selected as available to the project.
+  let selected = new Set();
+  // Catalog status ids in the user-arranged display order. Lazily seeded from
+  // the catalog (in its loaded order) on first render.
+  let order = [];
+  // Index of the row currently being dragged, or null.
+  let dragIndex = null;
   let submitting = false;
   let error = null;
 
   function reset() {
     name = "";
     description = "";
-    projectStatusId = "";
+    selected = new Set();
+    order = [];
+    dragIndex = null;
     submitting = false;
     error = null;
   }
 
-  const canSubmit = () => name.trim() !== "" && projectStatusId !== "" && !submitting;
+  function toggle(id) {
+    if (selected.has(id)) {
+      selected.delete(id);
+    } else if (selected.size < MAX_STATUSES) {
+      selected.add(id);
+    }
+  }
+
+  const canSubmit = () =>
+    name.trim() !== "" && selected.size >= 1 && selected.size <= MAX_STATUSES && !submitting;
 
   return {
     view(vnode) {
       const { ondone, oncancel } = vnode.attrs;
+      // Seed / top up the order with any catalog ids not yet in it (statuses
+      // load before the form can open, but stay resilient if that changes).
+      if (order.length !== ProjectStatuses.list.length) {
+        const known = new Set(order);
+        for (const status of ProjectStatuses.list) {
+          if (!known.has(status.id)) order.push(status.id);
+        }
+      }
+      const byId = new Map(ProjectStatuses.list.map((s) => [s.id, s]));
+
       return m(
         "form",
         {
@@ -78,10 +113,12 @@ function NewProjectForm() {
             if (!canSubmit()) return;
             submitting = true;
             error = null;
+            // Selected ids in the user-arranged order — this is the pipeline.
+            const projectStatusIds = order.filter((id) => selected.has(id));
             TrackedProjects.create({
               name: name.trim(),
               description: description.trim() || undefined,
-              projectStatusId,
+              projectStatusIds,
             })
               .then(() => {
                 reset();
@@ -122,23 +159,63 @@ function NewProjectForm() {
             }),
           ]),
           m("div", { class: "field" }, [
-            m("label", { class: "fieldLabel", for: "np-status" }, "Status"),
             m(
-              "select",
-              {
-                id: "np-status",
-                class: "input",
-                value: projectStatusId,
-                onchange: (e) => {
-                  projectStatusId = e.target.value;
-                },
-              },
-              [
-                m("option", { value: "", disabled: true }, "Select a status…"),
-                ProjectStatuses.list.map((status) =>
-                  m("option", { value: status.id, key: status.id }, status.name)
-                ),
-              ]
+              "span",
+              { class: "fieldLabel" },
+              `Available statuses (${selected.size}/${MAX_STATUSES}) — drag to order`
+            ),
+            m(
+              "ul",
+              { class: "statusChoices" },
+              order.map((id, index) => {
+                const status = byId.get(id);
+                if (!status) return null;
+                const isSelected = selected.has(id);
+                const atLimit = !isSelected && selected.size >= MAX_STATUSES;
+                const classes = ["statusChoice reorderable"];
+                if (atLimit) classes.push("disabled");
+                if (dragIndex === index) classes.push("dragging");
+                return m(
+                  "li",
+                  {
+                    key: id,
+                    draggable: true,
+                    ondragstart(e) {
+                      dragIndex = index;
+                      e.dataTransfer.effectAllowed = "move";
+                    },
+                    ondragover(e) {
+                      e.preventDefault();
+                      e.dataTransfer.dropEffect = "move";
+                    },
+                    ondrop(e) {
+                      e.preventDefault();
+                      if (dragIndex !== null && dragIndex !== index) {
+                        order = moveItem(order, dragIndex, index);
+                      }
+                      dragIndex = null;
+                    },
+                    ondragend() {
+                      dragIndex = null;
+                    },
+                  },
+                  [
+                    m("span", { class: "dragHandle", "aria-hidden": "true" }, "⠿"),
+                    m("label", { class: classes.join(" ") }, [
+                      m("input", {
+                        type: "checkbox",
+                        checked: isSelected,
+                        disabled: atLimit,
+                        onchange: () => toggle(id),
+                      }),
+                      m("span", status.name),
+                      isSelected
+                        ? m("span", { class: "orderBadge" }, order.filter((x) => selected.has(x)).indexOf(id) + 1)
+                        : null,
+                    ]),
+                  ]
+                );
+              })
             ),
           ]),
           error ? m("p", { class: "formError" }, error) : null,
@@ -167,14 +244,89 @@ function NewProjectForm() {
   };
 }
 
+// Per-project current-status picker: an exclusive (radio) list over the
+// project's own available statuses, seeded with the current one. A closure
+// component so each open starts with its own local selection. PATCHes via
+// TrackedProjects.changeStatus() (which logs the change and reloads).
+function ChangeStatusForm() {
+  // Id of the radio-selected status. Seeded from the current status on init.
+  let selected = null;
+  let submitting = false;
+  let error = null;
+
+  return {
+    oninit(vnode) {
+      selected = vnode.attrs.currentStatusId ?? null;
+    },
+
+    view(vnode) {
+      const { projectId, statuses, ondone, oncancel } = vnode.attrs;
+      const canSubmit = () => selected != null && !submitting;
+      return m("div", { class: "statusConfig card" }, [
+        m("p", { class: "fieldLabel" }, "Current status"),
+        m(
+          "ul",
+          { class: "statusChoices" },
+          statuses.map((status) =>
+            m("li", { key: status.id }, [
+              m("label", { class: "statusChoice" }, [
+                m("input", {
+                  type: "radio",
+                  name: `cs-${projectId}`,
+                  checked: selected === status.id,
+                  onchange: () => {
+                    selected = status.id;
+                  },
+                }),
+                m("span", status.name),
+              ]),
+            ])
+          )
+        ),
+        error ? m("p", { class: "formError" }, error) : null,
+        m("div", { class: "formActions" }, [
+          m(
+            "button",
+            {
+              type: "button",
+              class: "btn btn-primary",
+              disabled: !canSubmit(),
+              onclick() {
+                if (!canSubmit()) return;
+                submitting = true;
+                error = null;
+                TrackedProjects.changeStatus(projectId, selected)
+                  .then(() => ondone())
+                  .catch(() => {
+                    submitting = false;
+                    error = "Couldn't change the status. Please try again.";
+                    m.redraw();
+                  });
+              },
+            },
+            submitting ? "Saving…" : "Save status"
+          ),
+          m(
+            "button",
+            { type: "button", class: "btn btn-secondary", onclick: () => oncancel() },
+            "Cancel"
+          ),
+        ]),
+      ]);
+    },
+  };
+}
+
 const AppView = {
   creating: false,
+  // Id of the project whose current status is being changed, or null.
+  changingStatus: null,
 
   view() {
     return [
       m("div", { class: "topBar" }, [
         m("span", { class: "logoMark" }, "◈"),
-        m("span", { class: "logoText" }, "Job Tracker"),
+        m("span", { class: "logoText" }, "pocoapoco"),
         m("span", { class: "spacer" }),
         m("span", { class: "account" }, [
           m("span", { class: "accountEmail" }, Session.current.email),
@@ -214,19 +366,71 @@ const AppView = {
           : m(
               "ul",
               { class: "list" },
-              TrackedProjects.list.map((project) =>
-                m("li", { class: "surface-row", key: project.id }, [
-                  m("div", { class: "cardMain" }, [
-                    m("span", { class: "projectName" }, project.name),
-                    project.description
-                      ? m("span", { class: "projectDesc" }, project.description)
-                      : null,
+              TrackedProjects.list.map((project) => {
+                const available = project.availableStatuses || [];
+                return m("li", { class: "projectItem", key: project.id }, [
+                  m("div", { class: "projectRow" }, [
+                    m("div", { class: "cardMain" }, [
+                      m("span", { class: "projectName" }, project.name),
+                      project.description
+                        ? m("span", { class: "projectDesc" }, project.description)
+                        : null,
+                      // The statuses available to this project (its set), with
+                      // visited ones (passed through or current) highlighted.
+                      available.length
+                        ? m(
+                            "span",
+                            { class: "statusSet" },
+                            available.map((s) => {
+                              const visited = (project.visitedStatusIds || []).includes(s.id);
+                              // Visited (passed-through/current) statuses use the
+                              // theme's accent; not-yet-reached ones stay neutral.
+                              return m(
+                                "span",
+                                {
+                                  class: visited ? "pill pill-accent" : "pill pill-neutral",
+                                  key: s.id,
+                                },
+                                s.name
+                              );
+                            })
+                          )
+                        : null,
+                    ]),
+                    m("span", { class: "spacer" }),
+                    // The current status lives in the button label (no separate
+                    // pill): "Change <status> status".
+                    m(
+                      "button",
+                      {
+                        class: "btn btn-secondary",
+                        onclick() {
+                          AppView.changingStatus =
+                            AppView.changingStatus === project.id ? null : project.id;
+                        },
+                      },
+                      AppView.changingStatus === project.id
+                        ? "Close"
+                        : project.projectStatus
+                          ? `Change ${project.projectStatus.name} status`
+                          : "Change status"
+                    ),
                   ]),
-                  project.projectStatus
-                    ? m("span", { class: "pill pill-accent" }, project.projectStatus.name)
+                  AppView.changingStatus === project.id
+                    ? m(ChangeStatusForm, {
+                        projectId: project.id,
+                        statuses: available,
+                        currentStatusId: project.projectStatusId,
+                        ondone() {
+                          AppView.changingStatus = null;
+                        },
+                        oncancel() {
+                          AppView.changingStatus = null;
+                        },
+                      })
                     : null,
-                ])
-              )
+                ]);
+              })
             ),
       ]),
     ];

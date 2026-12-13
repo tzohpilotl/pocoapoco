@@ -90,9 +90,28 @@ html, body, #app {
   list-style: none;
   display: flex;
   flex-direction: column;
-  gap: 2px;
+  gap: 0.7rem;
   padding: 0;
   margin: 0;
+}
+
+/* Project row — matched to tempo-app's Dashboard log rows (EventLog .item):
+   a flat row the color of the page (--bg) that highlights to --bg-surface on
+   hover, rather than the filled --bg-surface of the shared .surface-row. Keeps
+   the flex layout .surface-row provided. */
+.projectRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.875rem 1rem;
+  background: var(--bg);
+  border-radius: var(--radius);
+  transition: background 0.12s var(--ease);
+}
+
+.projectRow:hover {
+  background: var(--bg-surface);
 }
 
 .cardMain {
@@ -176,6 +195,108 @@ html, body, #app {
 .formError {
   font-size: 0.8rem;
   color: var(--danger, #c0392b);
+  margin: 0;
+}
+
+/* ── Per-project status set ──────────────────────────────────────────────── */
+
+/* A project list item stacks its row and (when open) its status-set editor. */
+.projectItem {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+/* The configured status set, shown inline under the project name. Visited
+   statuses use the theme's .pill-accent, not-yet-reached ones .pill-neutral
+   (both from the shared theme), so the progress styling stays on the app's
+   accent palette and adapts to the TUI variant. */
+.statusSet {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.statusConfig {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem 1.5rem;
+}
+
+.statusChoices {
+  list-style: none;
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0;
+}
+
+.statusChoice {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.9rem;
+  color: var(--text);
+  cursor: pointer;
+  flex: 1;
+}
+
+.statusChoice.disabled {
+  color: var(--text-faint);
+  cursor: not-allowed;
+}
+
+/* A draggable, reorderable status row: drag handle + checkbox label. */
+.statusChoices li[draggable="true"] {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid transparent;
+  border-radius: var(--radius);
+  background: var(--bg-surface);
+}
+
+.statusChoices li.--over,
+.statusChoices li[draggable="true"]:hover {
+  border-color: var(--border);
+}
+
+.dragHandle {
+  cursor: grab;
+  color: var(--text-faint);
+  font-size: 1rem;
+  line-height: 1;
+  user-select: none;
+}
+
+.statusChoice.dragging,
+li.dragging {
+  opacity: 0.5;
+}
+
+/* Position badge (1-based) shown on each selected status, so the pipeline
+   order the drag encodes is visible at a glance. */
+.orderBadge {
+  margin-left: auto;
+  min-width: 1.25rem;
+  height: 1.25rem;
+  padding: 0 0.3rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 99px;
+  background: var(--accent-dim);
+  color: var(--accent);
+  font-size: 0.7rem;
+  font-weight: 600;
+}
+
+.muted {
+  color: var(--text-muted);
+  font-size: 0.875rem;
   margin: 0;
 }
 
