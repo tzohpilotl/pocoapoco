@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from "@nestjs/common";
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { AuthenticatedGuard } from "../auth/authenticated.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { User } from "../entities/user.entity";
@@ -12,8 +12,8 @@ export class ProjectsController {
   constructor(private readonly projects: ProjectsService) {}
 
   @Get()
-  findAll(@CurrentUser() user: User) {
-    return this.projects.findAllForUser(user.id);
+  findAll(@CurrentUser() user: User, @Query("archived") archived?: string) {
+    return this.projects.findAllForUser(user.id, archived === "true");
   }
 
   @Post()
@@ -28,5 +28,15 @@ export class ProjectsController {
     @Body() dto: UpdateProjectStatusDto,
   ) {
     return this.projects.updateStatus(user.id, id, dto);
+  }
+
+  @Patch(":id/archive")
+  archive(@CurrentUser() user: User, @Param("id") id: string) {
+    return this.projects.setArchived(user.id, id, true);
+  }
+
+  @Patch(":id/unarchive")
+  unarchive(@CurrentUser() user: User, @Param("id") id: string) {
+    return this.projects.setArchived(user.id, id, false);
   }
 }
