@@ -27,9 +27,15 @@ when something specific is actually known.
 * Features Overview
 The epics in the roadmap should map to these features.
 
-** TODO Configurable status sets per project
-Select =n= (0 < n <= 5) statuses that apply to a given project, out of the overall status catalog.
-Delivered by [[*Configurable status sets per project][Configurable status sets per project]].
+** DONE Configurable status sets per project
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-11-10 Tue 18:36]
+:END:
+Select =n= (0 < n <= 5) statuses that are available to a given project, out of the overall status
+catalog — chosen at project-creation time via a checkbox list (replacing the single-status
+dropdown). The project row then shows its available statuses as pills, its single current status,
+and a "Change status" control to switch the current status (an exclusive/radio pick among the
+available ones). Delivered by [[*Configurable status sets per project][Configurable status sets per project]].
 
 ** TODO Update and log project status
 Change a project's current status, with the change recorded in a history log (including a note).
@@ -65,14 +71,6 @@ Create and list projects being tracked. Delivered by [[*Track projects][Track pr
 Open (TODO) items are listed first, in priority order, highest priority first. Completed (DONE)
 items are kept at the end of the list, in descending order by the date of their last TODO to DONE
 transition, rather than mixed in with what's still open.
-
-** TODO Configurable status sets per project
-:PROPERTIES:
-:CREATED: [2026-11-05 Wed]
-:END:
-Delivers [[*Configurable status sets per project][Configurable status sets per project]]. Each project selects up to 5 statuses from the
-overall =Project Status= catalog — the =ProjectStatusConfiguration= table (see [[*Data Model][Data Model]]) records
-that selection as one row per (project, status) pair.
 
 ** TODO Update and log project status
 :PROPERTIES:
@@ -111,6 +109,20 @@ Delivers the infra side of [[*Alarms and notifications][Alarms and notifications
 job (cron-like, e.g. once a morning) rather than a long-running request-serving process — needs a
 deploy target that supports scheduled tasks, separate from (but able to reach) Tracking DB.
 
+** TODO Standardize the list-row style in the shared theme :theme:
+:PROPERTIES:
+:CREATED: [2026-11-10 Tue]
+:END:
+The flat list-row treatment (page-colored =--bg= background, =--radius= corners, highlighting to
+=--bg-surface= on hover) currently lives as a per-app class: =tempo-app='s =EventLog.module.css=
+=.item= (its Dashboard log rows) and pocoapoco's =.projectRow= (in =frontend/src/app.css=), which
+was copied from it so the two read the same. This duplication should be promoted into the shared
+=tempo-theme= submodule (=theme/components.css=) as one reusable class — alongside the existing
+=.surface-row= (the filled =--bg-surface= variant) — so both apps consume a single standardized row
+component instead of each redefining it. Covers: adding the class to the theme, repointing
+pocoapoco's =.projectRow= and tempo's =.item= at it (bumping the submodule pin in both), and
+removing the now-duplicated local rules. Pure design-system consolidation — no product behavior
+change.
 
 ** DONE User accounts
 :PROPERTIES:
@@ -170,6 +182,35 @@ the signed-in user, the list joining each project's current =Project Status= nam
 =GET /project-statuses= for the catalog the create form's status picker reads; the client adds a
 create-project form (name, description, status) alongside the existing list.
 
+** DONE Configurable status sets per project
+:PROPERTIES:
+:CREATED: [2026-11-05 Wed]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-11-10 Tue 18:36]
+:END:
+Delivers [[*Configurable status sets per project][Configurable status sets per project]]. Each project selects up to 5 statuses from the
+overall =Project Status= catalog — the =ProjectStatusConfiguration= table (see [[*Data Model][Data Model]]) records
+that selection as one row per (project, status) pair. The set is chosen *at project-creation time*:
+=POST /projects= takes =projectStatusIds= (1–5 unique catalog ids), writes the config rows, and
+seeds the project's current status to the first of them (also writing a =Project Status Log= row for
+that initial status, so the history/visited state includes it from the start). =GET /projects=
+returns each project's =availableStatuses= alongside its current status, plus =visitedStatusIds=
+(the statuses it has been in — everything in its =Project Status Log= plus the current one) so the
+row can style the pills it has already passed through differently from those not yet reached. The
+client's create form
+replaces its single-status dropdown with a capped, *drag-to-reorder* checkbox list: the user checks
+which statuses are available and drags the rows into pipeline order. That order is the position sent
+in =projectStatusIds=, persisted as a =position= column on =ProjectStatusConfiguration= (see [[*Data Model][Data Model]]),
+and =availableStatuses= is returned sorted by it — so the row's pills (and the change-status picker)
+follow the arranged pipeline order rather than catalog/name order. Each project row shows the
+available statuses as pills plus a "Change status" control — an exclusive radio over just that
+project's available statuses, wired to the existing =PATCH /projects/:id/status= (which logs the
+change, pulling the status-change half of [[*Update and log project status][Update and log project status]] forward). There is no
+separate post-hoc set editor yet; the set and its order are fixed at creation. (Drag-and-drop uses
+the native HTML5 DnD API, which is mouse-oriented; touch reordering on the PWA would need a
+pointer-based fallback — not built yet.)
+
 * Architecture Overview
 
 Four components. Arrow direction reflects the direction data flows, not necessarily "who calls
@@ -200,7 +241,13 @@ entity naming below — still not a full contract (no request/response bodies sp
 what's implied by [[*Data Model][Data Model]]).
 
 - ~POST /projects~ — create a project and start tracking it (=name=, =description=,
-  =projectStatusId=), scoped to the signed-in user.
+  =projectStatusIds=: 1–5 unique fks into the =Project Status= catalog — the project's available
+  status set, see [[*Configurable status sets per project][Configurable status sets per project]]), scoped to the signed-in user. Writes the
+  =ProjectStatusConfiguration= rows, seeds the current status to the first id, and logs that initial
+  status to =Project Status Log=.
+- ~GET /projects~ — list the signed-in user's projects, each with its current =projectStatus=, its
+  =availableStatuses= (the configured set, as =Project Status= rows, in pipeline/=position= order),
+  and =visitedStatusIds= (ids of statuses it has been in — logged statuses plus the current one).
 - ~PATCH /projects/:id/status~ — update a project's current status. Body: =projectStatusId= (fk
   into the =Project Status= catalog, not a fixed enum) plus the optional notes field for
   =Project Status Log= (see [[*Open Questions][Open Questions]]). Writes a =Project Status Log= row as a side effect.
@@ -242,6 +289,7 @@ ProjectStatusConfiguration
 -------
 projectId (fk -> Project.id)
 projectStatusId (fk -> Project Status.id)
+position  -- 0-based pipeline order within the project; availableStatuses is sorted by it
 (projectId, projectStatusId) (pk)
 #+END_SRC
 
@@ -367,6 +415,12 @@ Not yet written — no hosting target chosen (see [[*Hosting target][Hosting tar
 - *Project Status Log notes field.* "Add notes to the project change of state" implies a text field
   on =Project Status Log= that isn't in the source diagram's table definition. Assumed needed, not
   yet named/typed.
+- *Per-project status ordering.* Resolved: =ProjectStatusConfiguration= has a =position= column,
+  set at creation from the order of =projectStatusIds= (which the create form's drag-to-reorder list
+  produces), and =availableStatuses= is returned sorted by it. Two things remain open: (a) the order
+  is *fixed at creation* — there's no post-hoc reorder/edit of a project's set yet; and (b) the
+  reorder UI uses the native HTML5 drag-and-drop API, which doesn't work under touch, so the PWA on
+  mobile would need a pointer-based fallback.
 - *Client specificity.* Settled as an installable PWA (Mithril SPA) — see [[*Tech Stack][Tech Stack]]. Dedicated
   native mobile/desktop clients are not planned; the installable PWA is the mobile delivery
   mechanism.
