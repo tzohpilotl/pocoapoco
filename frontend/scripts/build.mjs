@@ -19,6 +19,7 @@ function assembleStaticAssets() {
   cpSync("index.html", "dist/index.html");
   cpSync("manifest.json", "dist/manifest.json");
   cpSync("sw.js", "dist/sw.js");
+  cpSync("icons", "dist/icons", { recursive: true });
   cpSync("src/app.css", "dist/app.css");
   cpSync("theme/tokens.css", "dist/theme/tokens.css");
   cpSync("theme/components.css", "dist/theme/components.css");
