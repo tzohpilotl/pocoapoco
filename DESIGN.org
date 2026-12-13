@@ -439,6 +439,11 @@ Not yet written — no hosting target chosen (see [[*Hosting target][Hosting tar
   choice if the cross-site-cookie handling (esp. Safari/PWA) proves troublesome. Note this is a
   prod-only question: local dev already runs the real Tracking Service (see
   [[file:frontend/README.org][frontend/README.org]], "Running in development"), cross-origin, which matches prod.
+  Deployed hostnames: the Client is at =pocoapoco.tzohpilotl.com= (Worker) and the Tracking Service
+  at =pocoapoco-api.tzohpilotl.com= — deliberately a single-level subdomain, since Cloudflare's free
+  Universal SSL covers only =*.tzohpilotl.com=, not two-level names. The two share a registrable
+  domain, so the session cookie is same-site even though the requests are cross-origin. (The
+  backend was first documented on the Client's own host, which made the Client call itself.)
 - *Future shared identity across the suite.* pocoapoco-app, =tempo-app=, and the loyalty app belong
   to one suite (same owner) that may eventually share user accounts rather than each having fully
   independent ones. Not being built now, but it shapes the =User= entity above: =googleId= (the

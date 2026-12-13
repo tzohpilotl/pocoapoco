@@ -61,14 +61,14 @@ Three distinct SSH keypairs end up involved by the end of this section — worth
 [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) → open the existing OAuth client (the one `loyalty-app-web` uses, in its project) → **Authorized redirect URIs** → add:
 
 ```
-https://pocoapoco.tzohpilotl.com/auth/google/callback
+https://pocoapoco-api.tzohpilotl.com/auth/google/callback
 ```
 
 This is additive — existing entries (Clerk's `https://clerk.loyalty.tzohpilotl.com/v1/oauth_callback`) stay untouched. Note this is a **redirect URI**, not a JavaScript origin — pocoapoco's backend uses a server-side Passport flow like `tempo-app`, not a client-side one like Clerk.
 
 ### 2. Point a domain at the droplet and add it to the shared proxy
 
-Add an A record for `pocoapoco.tzohpilotl.com` pointing at the droplet's IP, verify with `dig`.
+Add an A record for `pocoapoco-api.tzohpilotl.com` pointing at the droplet's IP, verify with `dig`. The Client is served from `pocoapoco.tzohpilotl.com` (Cloudflare Worker), so the API needs its own host — a single-level subdomain, since Cloudflare's free Universal SSL doesn't cover two-level names like `api.pocoapoco.…`.
 
 The reverse proxy in front of every app on this droplet (Caddy, Cloudflare Origin CA certs — not automatic Let's Encrypt, despite what `tempo-app/DEPLOYMENT.md` claims) lives in its own repo: `github.com:tzohpilotl/droplet-proxy` (checked out locally at `~/Code/personal_droplet_proxy`). Its own `.env.example` documents the pattern for adding a new service — applied here:
 
@@ -76,7 +76,7 @@ The reverse proxy in front of every app on this droplet (Caddy, Cloudflare Origi
 
 1. In that repo's `.env` (on the server) and `.env.example` (in the repo), add:
    ```
-   TRACKING_SERVICE_DOMAIN=pocoapoco.tzohpilotl.com
+   TRACKING_SERVICE_DOMAIN=pocoapoco-api.tzohpilotl.com
    ```
 2. In that repo's `Caddyfile`, add a new site block following the existing ones:
    ```
@@ -192,9 +192,15 @@ DB_NAME=tracking_service
 
 SESSION_SECRET=<generate: openssl rand -hex 32>
 
+# Required in prod: makes the session cookie SameSite=None; Secure (the SPA on
+# Cloudflare is cross-origin) and trusts Caddy's X-Forwarded-Proto.
+NODE_ENV=production
+# The deployed SPA's origin (CORS allow-list). Defaults to http://localhost:5174 if unset.
+FRONTEND_ORIGIN=https://pocoapoco.tzohpilotl.com
+
 GOOGLE_CLIENT_ID=<from the shared OAuth client>
 GOOGLE_CLIENT_SECRET=<from the shared OAuth client>
-GOOGLE_CALLBACK_URL=https://pocoapoco.tzohpilotl.com/auth/google/callback
+GOOGLE_CALLBACK_URL=https://pocoapoco-api.tzohpilotl.com/auth/google/callback
 ```
 
 ### 8. Make the GHCR image pullable
@@ -225,7 +231,7 @@ docker compose exec -T app npm run migration:run:prod
 ### 10. Verify
 
 ```bash
-curl https://pocoapoco.tzohpilotl.com/projects
+curl https://pocoapoco-api.tzohpilotl.com/projects
 # {"message":"Unauthorized","statusCode":401}  — expected, confirms the server + auth guard are both up
 ```
 
