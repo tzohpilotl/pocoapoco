@@ -20,7 +20,7 @@ describe("ProjectStatusesService", () => {
     service = module.get(ProjectStatusesService);
   });
 
-  it("returns the whole catalog ordered by name", async () => {
+  it("returns the whole catalog in pipeline order", async () => {
     const catalog = [
       { id: "1", name: "first contact" },
       { id: "2", name: "interviewed" },
@@ -29,7 +29,7 @@ describe("ProjectStatusesService", () => {
 
     const result = await service.findAll();
 
-    expect(statuses.find).toHaveBeenCalledWith({ order: { name: "ASC" } });
+    expect(statuses.find).toHaveBeenCalledWith({ order: { position: "ASC", name: "ASC" } });
     expect(result).toBe(catalog);
   });
 });

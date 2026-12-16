@@ -11,10 +11,9 @@ export class ProjectStatusesService {
   ) {}
 
   // The overall Project Status catalog, for populating a status picker when
-  // creating/updating a project. Ordered by name for a stable, predictable
-  // list — the data model has no explicit ordering column (see DESIGN.org,
-  // Data Model), so a logical pipeline order isn't expressible here yet.
+  // creating a project. Ordered by its pipeline position (name breaks ties) —
+  // see DESIGN.org, Data Model.
   findAll(): Promise<ProjectStatus[]> {
-    return this.statuses.find({ order: { name: "ASC" } });
+    return this.statuses.find({ order: { position: "ASC", name: "ASC" } });
   }
 }

@@ -9,8 +9,8 @@ import { ProjectsService } from "./projects.service";
 
 describe("ProjectsService", () => {
   let service: ProjectsService;
-  let projects: { find: jest.Mock; findOne: jest.Mock; create: jest.Mock; save: jest.Mock };
-  let projectStatusLogs: { find: jest.Mock; create: jest.Mock; save: jest.Mock };
+  let projects: { find: jest.Mock; findOne: jest.Mock; create: jest.Mock; save: jest.Mock; delete: jest.Mock };
+  let projectStatusLogs: { find: jest.Mock; create: jest.Mock; save: jest.Mock; delete: jest.Mock };
   let statuses: { findBy: jest.Mock };
   let statusConfigurations: { find: jest.Mock; delete: jest.Mock; create: jest.Mock; save: jest.Mock };
 
@@ -20,8 +20,10 @@ describe("ProjectsService", () => {
       findOne: jest.fn(),
       create: jest.fn((entity) => entity),
       save: jest.fn((entity) => Promise.resolve(entity)),
+      delete: jest.fn(() => Promise.resolve({})),
     };
     projectStatusLogs = {
+      delete: jest.fn(() => Promise.resolve({})),
       find: jest.fn().mockResolvedValue([]),
       create: jest.fn((entity) => entity),
       save: jest.fn((entity) => Promise.resolve(entity)),
@@ -203,5 +205,23 @@ describe("ProjectsService", () => {
     expect(projectStatusLogs.save).toHaveBeenCalledWith(
       expect.objectContaining({ projectId: "project-1", projectStatusId: "status-2", notes: dto.notes }),
     );
+  });
+
+  it("deletes a project along with its log and configuration rows", async () => {
+    projects.findOne.mockResolvedValue({ id: "project-1", userId: "user-1" });
+
+    await service.remove("user-1", "project-1");
+
+    expect(projectStatusLogs.delete).toHaveBeenCalledWith({ projectId: "project-1" });
+    expect(statusConfigurations.delete).toHaveBeenCalledWith({ projectId: "project-1" });
+    expect(projects.delete).toHaveBeenCalledWith({ id: "project-1", userId: "user-1" });
+  });
+
+  it("refuses to delete a project that doesn't belong to the user", async () => {
+    projects.findOne.mockResolvedValue(null);
+
+    await expect(service.remove("user-1", "project-1")).rejects.toThrow("Project project-1 not found");
+    expect(projects.delete).not.toHaveBeenCalled();
+    expect(projectStatusLogs.delete).not.toHaveBeenCalled();
   });
 });

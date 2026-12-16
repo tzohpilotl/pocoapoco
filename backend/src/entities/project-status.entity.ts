@@ -7,4 +7,10 @@ export class ProjectStatus {
 
   @Column()
   name!: string;
+
+  // 0-based position in the catalog's pipeline order ("CV sent" first, ...
+  // "rejected" last). The catalog is listed (and the create form offers it) in
+  // this order.
+  @Column({ type: "int", default: 0 })
+  position!: number;
 }

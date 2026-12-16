@@ -31,11 +31,28 @@ The epics in the roadmap should map to these features.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-11-10 Tue 18:36]
 :END:
-Select =n= (0 < n <= 5) statuses that are available to a given project, out of the overall status
+Select =n= (0 < n <= 6) statuses that are available to a given project, out of the overall status
 catalog — chosen at project-creation time via a checkbox list (replacing the single-status
 dropdown). The project row then shows its available statuses as pills, its single current status,
 and a "Change status" control to switch the current status (an exclusive/radio pick among the
 available ones). Delivered by [[*Configurable status sets per project][Configurable status sets per project]].
+
+** DONE Full status catalog by default
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-15 Tue 22:35]
+:END:
+The create-project form starts with every status in the catalog ticked, so the common case (a
+project that can move through the whole pipeline) needs no clicking and a project can't end up
+stuck with a single available status; the user unticks what they don't want. The catalog gains a
+"CV sent" status, listed first — ahead of "first contact" — and the catalog now has an explicit
+pipeline order. Delivered by [[*Full status catalog by default][Full status catalog by default]].
+
+** DONE Delete projects
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-15 Tue 22:35]
+:END:
+Permanently delete a project (and its status history) from the list, after a confirmation. Distinct
+from archiving, which is reversible. Delivered by [[*Delete projects][Delete projects]].
 
 ** TODO Update and log project status
 Change a project's current status, with the change recorded in a history log (including a note).
@@ -124,6 +141,40 @@ pocoapoco's =.projectRow= and tempo's =.item= at it (bumping the submodule pin i
 removing the now-duplicated local rules. Pure design-system consolidation — no product behavior
 change.
 
+** DONE Full status catalog by default
+:PROPERTIES:
+:CREATED: [2026-12-15 Tue]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-15 Tue 22:35]
+:END:
+Delivers [[*Full status catalog by default][Full status catalog by default]]. Found while using the app: a project created with a
+single status ticked can never change status, since the set is fixed at creation (see [[*Configurable status sets per project][Configurable
+status sets per project]]). Three changes: (1) the create form seeds every catalog status as ticked
+(up to the cap); (2) the catalog gains "CV sent" and a =position= column on =Project Status= (see
+[[*Data Model][Data Model]]) giving it an explicit pipeline order — CV sent, no response, first contact,
+interviewed, offer, rejected — which =GET /project-statuses= now sorts by (previously by name) and
+the create form follows, so "CV sent" is at the top and is the initial current status of a project
+created with the defaults; (3) the per-project cap rises from 5 to 6 so "all ticked" fits the
+six-status catalog (DTO =@ArrayMaxSize=, client =MAX_STATUSES=). Delivered as a migration that adds
+=position=, inserts "CV sent" and assigns positions by name (so it also applies to the production
+DB; the seed script keeps positions in sync too). Existing projects keep the set they were created
+with — they are not back-filled.
+
+** DONE Delete projects
+:PROPERTIES:
+:CREATED: [2026-12-15 Tue]
+:END:
+:LOGBOOK:
+- State "DONE"       from "TODO"       [2026-12-15 Tue 22:35]
+:END:
+Delivers [[*Delete projects][Delete projects]]. =DELETE /projects/:id= (204), scoped to the signed-in user — another
+user's project is a 404 like the other writes. The =Project Status Log= and
+=ProjectStatusConfiguration= rows reference the project by foreign key, so the service deletes
+those first, then the project. The client adds a "Delete" button to each project row, guarded by a
+=window.confirm=; on success the list reloads. A hard delete, unlike the soft archive
+(=PATCH /projects/:id/archive=), so it cannot be undone.
+
 ** DONE User accounts
 :PROPERTIES:
 :CREATED: [2026-11-05 Wed]
@@ -189,10 +240,10 @@ create-project form (name, description, status) alongside the existing list.
 :LOGBOOK:
 - State "DONE"       from "TODO"       [2026-11-10 Tue 18:36]
 :END:
-Delivers [[*Configurable status sets per project][Configurable status sets per project]]. Each project selects up to 5 statuses from the
+Delivers [[*Configurable status sets per project][Configurable status sets per project]]. Each project selects up to 6 statuses from the
 overall =Project Status= catalog — the =ProjectStatusConfiguration= table (see [[*Data Model][Data Model]]) records
 that selection as one row per (project, status) pair. The set is chosen *at project-creation time*:
-=POST /projects= takes =projectStatusIds= (1–5 unique catalog ids), writes the config rows, and
+=POST /projects= takes =projectStatusIds= (1–6 unique catalog ids; the cap was 5 until [[*Full status catalog by default][Full status catalog by default]]), writes the config rows, and
 seeds the project's current status to the first of them (also writing a =Project Status Log= row for
 that initial status, so the history/visited state includes it from the start). =GET /projects=
 returns each project's =availableStatuses= alongside its current status, plus =visitedStatusIds=
@@ -241,7 +292,7 @@ entity naming below — still not a full contract (no request/response bodies sp
 what's implied by [[*Data Model][Data Model]]).
 
 - ~POST /projects~ — create a project and start tracking it (=name=, =description=,
-  =projectStatusIds=: 1–5 unique fks into the =Project Status= catalog — the project's available
+  =projectStatusIds=: 1–6 unique fks into the =Project Status= catalog — the project's available
   status set, see [[*Configurable status sets per project][Configurable status sets per project]]), scoped to the signed-in user. Writes the
   =ProjectStatusConfiguration= rows, seeds the current status to the first id, and logs that initial
   status to =Project Status Log=.
@@ -251,6 +302,9 @@ what's implied by [[*Data Model][Data Model]]).
 - ~PATCH /projects/:id/status~ — update a project's current status. Body: =projectStatusId= (fk
   into the =Project Status= catalog, not a fixed enum) plus the optional notes field for
   =Project Status Log= (see [[*Open Questions][Open Questions]]). Writes a =Project Status Log= row as a side effect.
+- ~DELETE /projects/:id~ — permanently delete a project along with its =Project Status Log= and
+  =ProjectStatusConfiguration= rows, see [[*Delete projects][Delete projects]]. Returns 204.
+- ~GET /project-statuses~ — the =Project Status= catalog, in =position= order.
 - All routes require a signed-in user (see [[*User accounts][User accounts]]); =Project= rows are scoped to
   =userId=.
 
@@ -277,6 +331,7 @@ Project Status
 -------
 id
 name
+position  -- 0-based pipeline order of the catalog ("CV sent" first); GET /project-statuses sorts by it
 
 Project Status Log
 -------

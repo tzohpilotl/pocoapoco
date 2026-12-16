@@ -49,7 +49,7 @@ export class ProjectsService {
   }
 
   // Create a project with its configured status set. The set is validated to
-  // 1..5 unique ids by the DTO; here we reject ids not in the catalog, persist
+  // 1..6 unique ids by the DTO; here we reject ids not in the catalog, persist
   // the project (its initial current status is the first id), then write one
   // ProjectStatusConfiguration row per status.
   async create(userId: string, dto: CreateProjectDto): Promise<ProjectListItem> {
@@ -110,6 +110,16 @@ export class ProjectsService {
     const project = await this.requireOwnedProject(userId, projectId);
     project.archivedAt = archived ? new Date() : null;
     return this.projects.save(project);
+  }
+
+  // Hard-delete a project and everything hanging off it. The log and
+  // configuration rows reference the project by FK, so they go first.
+  // Ownership-scoped: another user's project is a 404, same as the other writes.
+  async remove(userId: string, projectId: string): Promise<void> {
+    await this.requireOwnedProject(userId, projectId);
+    await this.projectStatusLogs.delete({ projectId });
+    await this.statusConfigurations.delete({ projectId });
+    await this.projects.delete({ id: projectId, userId });
   }
 
   private async findOneForUser(userId: string, projectId: string): Promise<ProjectListItem[]> {

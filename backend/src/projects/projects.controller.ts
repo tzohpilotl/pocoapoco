@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from "@nestjs/common";
 import { AuthenticatedGuard } from "../auth/authenticated.guard";
 import { CurrentUser } from "../auth/current-user.decorator";
 import { User } from "../entities/user.entity";
@@ -28,6 +28,12 @@ export class ProjectsController {
     @Body() dto: UpdateProjectStatusDto,
   ) {
     return this.projects.updateStatus(user.id, id, dto);
+  }
+
+  @Delete(":id")
+  @HttpCode(204)
+  remove(@CurrentUser() user: User, @Param("id") id: string) {
+    return this.projects.remove(user.id, id);
   }
 
   @Patch(":id/archive")

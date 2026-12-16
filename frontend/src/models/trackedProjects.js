@@ -58,6 +58,18 @@ const TrackedProjects = {
       .then(() => TrackedProjects.load());
   },
 
+  // Permanently delete a project (and its status history), then reload the
+  // current tab so it disappears from the list.
+  remove(projectId) {
+    return m
+      .request({
+        method: "DELETE",
+        url: `${API_BASE_URL}/projects/${projectId}`,
+        withCredentials: true,
+      })
+      .then(() => TrackedProjects.load());
+  },
+
   // Soft-archive a project, then reload the current tab (it leaves the active
   // list).
   archive(projectId) {

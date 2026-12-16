@@ -4,9 +4,9 @@ import TrackedProjects from "./models/trackedProjects";
 import ProjectStatuses from "./models/projectStatuses";
 import { moveItem } from "./lib/reorder";
 
-// A project's set of available statuses is capped at 5 (see DESIGN.org,
-// "Configurable status sets per project").
-const MAX_STATUSES = 5;
+// A project's set of available statuses is capped at 6 — the size of the
+// status catalog (see DESIGN.org, "Configurable status sets per project").
+const MAX_STATUSES = 6;
 
 // Google's branded "G" mark — same asset tempo-app uses on its login button,
 // so the sign-in affordance reads identically across the suite.
@@ -97,9 +97,15 @@ function NewProjectForm() {
       // Seed / top up the order with any catalog ids not yet in it (statuses
       // load before the form can open, but stay resilient if that changes).
       if (order.length !== ProjectStatuses.list.length) {
+        // A freshly opened form (nothing seeded yet) starts with every status
+        // ticked; statuses that show up later are left for the user to opt into.
+        const firstSeed = order.length === 0;
         const known = new Set(order);
         for (const status of ProjectStatuses.list) {
-          if (!known.has(status.id)) order.push(status.id);
+          if (!known.has(status.id)) {
+            order.push(status.id);
+            if (firstSeed && selected.size < MAX_STATUSES) selected.add(status.id);
+          }
         }
       }
       const byId = new Map(ProjectStatuses.list.map((s) => [s.id, s]));
@@ -414,6 +420,22 @@ const AppView = {
                         : project.projectStatus
                           ? `Change ${project.projectStatus.name} status`
                           : "Change status"
+                    ),
+                    m(
+                      "button",
+                      {
+                        class: "btn btn-secondary",
+                        onclick() {
+                          if (!window.confirm(`Delete "${project.name}"? This can't be undone.`)) {
+                            return;
+                          }
+                          if (AppView.changingStatus === project.id) AppView.changingStatus = null;
+                          TrackedProjects.remove(project.id).catch(() => {
+                            window.alert("Couldn't delete the project. Please try again.");
+                          });
+                        },
+                      },
+                      "Delete"
                     ),
                   ]),
                   AppView.changingStatus === project.id

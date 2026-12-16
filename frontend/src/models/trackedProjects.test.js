@@ -120,4 +120,31 @@ describe("TrackedProjects", () => {
     expect(m.request).toHaveBeenCalledTimes(1);
     expect(TrackedProjects.list).toEqual([]);
   });
+
+  it("deletes a project, then reloads the list", async () => {
+    const reloaded = [{ id: "10", name: "Other" }];
+    m.request.mockResolvedValueOnce(undefined).mockResolvedValueOnce(reloaded);
+
+    await TrackedProjects.remove("9");
+
+    expect(m.request).toHaveBeenNthCalledWith(1, {
+      method: "DELETE",
+      url: "http://localhost:4000/projects/9",
+      withCredentials: true,
+    });
+    expect(m.request).toHaveBeenNthCalledWith(2, {
+      method: "GET",
+      url: "http://localhost:4000/projects",
+      withCredentials: true,
+    });
+    expect(TrackedProjects.list).toEqual(reloaded);
+  });
+
+  it("does not reload the list if the delete fails", async () => {
+    m.request.mockRejectedValueOnce(new Error("delete failed"));
+
+    await expect(TrackedProjects.remove("9")).rejects.toThrow("delete failed");
+
+    expect(m.request).toHaveBeenCalledTimes(1);
+  });
 });
